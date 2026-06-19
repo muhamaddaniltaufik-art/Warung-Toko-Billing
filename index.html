@@ -229,7 +229,7 @@
                             <table class="table table-sm table-hover align-middle mb-0" id="reportItemsTable" style="font-size: 12px;">
                                 <thead class="table-light">
                                     <tr>
-                                        <th>Produk Terjual</th>
+                                        <th>Produk Terjual (Nama Sama Digabung)</th>
                                         <th class="text-end">Omzet</th>
                                         <th class="text-end">Untung</th>
                                     </tr>
@@ -278,8 +278,17 @@
 </div>
 
 <script>
-let inventory = JSON.parse(localStorage.getItem('warung_inventory_v4')) || {};
-let transactions = JSON.parse(localStorage.getItem('warung_transactions_v4')) || [];
+let inventory = {};
+let transactions = [];
+try {
+    inventory = JSON.parse(localStorage.getItem('warung_inventory_v4')) || {};
+    transactions = JSON.parse(localStorage.getItem('warung_transactions_v4')) || [];
+} catch (e) {
+    console.error("Gagal memuat data LocalStorage, mereset data.", e);
+    inventory = {};
+    transactions = [];
+}
+
 let currentShopName = localStorage.getItem('warung_name') || "🏪 Sistem Kasir Warung Sembako";
 let cart = [];
 let html5QrcodeScanner = null;
@@ -289,6 +298,7 @@ let periodeAktifLaporan = 'hari';
 
 function tampilkanNotifikasi(pesan, tipeClass = 'bg-primary') {
     let container = document.getElementById('toastContainer');
+    if(!container) return;
     let toast = document.createElement('div');
     toast.className = `toast show align-items-center text-white ${tipeClass} border-0 mb-2 shadow-lg`;
     toast.style.borderRadius = "12px";
@@ -299,7 +309,7 @@ function tampilkanNotifikasi(pesan, tipeClass = 'bg-primary') {
         </div>
     `;
     container.appendChild(toast);
-    setTimeout(() => { toast.remove(); }, 3000);
+    setTimeout(() => { if(toast) toast.remove(); }, 3000);
 }
 
 function toggleKamera() {
@@ -326,7 +336,7 @@ function toggleKamera() {
 }
 
 function onScanError(err) {
-    console.warn("Mencari barcode...", err);
+    // Mematikan log warning agar tidak menumpuk di console browser
 }
 
 function onScanSuccess(decodedText, decodedResult) {
@@ -344,6 +354,7 @@ function onScanSuccess(decodedText, decodedResult) {
 }
 
 function prosesBarcodeKasir(barcode) {
+    if(!barcode) return;
     barcode = barcode.trim();
     let item = inventory[barcode];
     
@@ -352,7 +363,7 @@ function prosesBarcodeKasir(barcode) {
         if (cartItem) {
             cartItem.qty++;
         } else {
-            cart.push({ barcode: barcode, name: item.name, price: item.price, qty: 1, cost: item.cost });
+            cart.push({ barcode: barcode, name: item.name, price: parseInt(item.price || 0), qty: 1, cost: parseInt(item.cost || 0) });
         }
         updateCart();
         tampilkanNotifikasi(`🛒 ${item.name} ditambah ke keranjang!`, 'bg-success');
@@ -364,23 +375,24 @@ function prosesBarcodeKasir(barcode) {
 }
 
 function prosesBarcodeGudang(barcode) {
+    if(!barcode) return;
     barcode = barcode.trim();
     document.getElementById('prodBarcode').value = barcode;
     
     if (inventory[barcode]) {
-        inventory[barcode].stock += 1;
+        inventory[barcode].stock = parseInt(inventory[barcode].stock || 0) + 1;
         localStorage.setItem('warung_inventory_v4', JSON.stringify(inventory));
         updateTables();
         
-        document.getElementById('prodName').value = inventory[barcode].name;
-        document.getElementById('prodCost').value = inventory[barcode].cost;
-        document.getElementById('prodPrice').value = inventory[barcode].price;
-        document.getElementById('prodStock').value = inventory[barcode].stock;
+        document.getElementById('prodName').value = inventory[barcode].name || "";
+        document.getElementById('prodCost').value = inventory[barcode].cost || 0;
+        document.getElementById('prodPrice').value = inventory[barcode].price || 0;
+        document.getElementById('prodStock').value = inventory[barcode].stock || 0;
         
         tampilkanNotifikasi(`📦 Instant +1 Stok Barcode [${barcode}]: Total ${inventory[barcode].stock} Pcs`, 'bg-dark');
     } else {
         document.getElementById('prodStock').value = 1;
-        tampilkanNotifikasi(`✨ Barcode Baru Terdeteksi! Nama & Harga otomatis mengunci produk sebelumnya.`, 'bg-info text-dark');
+        tampilkanNotifikasi(`✨ Barcode Baru Terdeteksi! Silakan isi detail produk.`, 'bg-info text-dark');
         document.getElementById('prodStock').focus();
     }
 }
@@ -396,10 +408,12 @@ function saveProduct(e) {
     e.preventDefault();
     let barcode = document.getElementById('prodBarcode').value.trim();
     let name = document.getElementById('prodName').value.trim();
-    let cost = parseInt(document.getElementById('prodCost').value);
-    let price = parseInt(document.getElementById('prodPrice').value);
-    let stock = parseInt(document.getElementById('prodStock').value);
+    let cost = parseInt(document.getElementById('prodCost').value) || 0;
+    let price = parseInt(document.getElementById('prodPrice').value) || 0;
+    let stock = parseInt(document.getElementById('prodStock').value) || 0;
     
+    if(!barcode || !name) return;
+
     inventory[barcode] = { name, cost, price, stock };
     localStorage.setItem('warung_inventory_v4', JSON.stringify(inventory));
     
@@ -408,45 +422,233 @@ function saveProduct(e) {
     
     document.getElementById('prodBarcode').value = "";
     document.getElementById('prodStock').value = "";
-            let totalModal = (item.cost || 0) * item.qty;
-            let untungBersih = subtotal - totalModal; // FIX: Spasi variabel dihapus
+    document.getElementById('prodBarcode').focus();
+}
 
-            totalOmzet += subtotal;
-            totalProfit += untungBersih;
-
-            let namaNormal = item.name.trim();
-            if (!groupedLaporan[namaNormal]) {
-                groupedLaporan[namaNormal] = {
-                    totalQty: 0,
-                    omzet: 0,
-                    profit: 0,
-                    price: item.price
-                };
-            }
-            groupedLaporan[namaNormal].totalQty += item.qty;
-            groupedLaporan[namaNormal].omzet += subtotal;
-            groupedLaporan[namaNormal].profit += untungBersih;
-        });
-    });
-
-    document.getElementById('displayOmzet').innerText = 'Rp ' + totalOmzet.toLocaleString('id-ID');
-    document.getElementById('displayProfit').innerText = 'Rp ' + totalProfit.toLocaleString('id-ID');
-
-    let reportTbody = document.querySelector('#reportItemsTable tbody');
-    reportTbody.innerHTML = '';
-
-    for (let namaProduk in groupedLaporan) {
-        let rincian = groupedLaporan[namaProduk];
-        reportTbody.innerHTML += `
+function updateCart() {
+    let tbody = document.querySelector('#cartTable tbody');
+    if(!tbody) return;
+    tbody.innerHTML = '';
+    let total = 0;
+    cart.forEach((item, index) => {
+        let subtotal = (item.price || 0) * (item.qty || 0);
+        total += subtotal;
+        tbody.innerHTML += `
             <tr>
+                <td><strong>${item.name}</strong><br><small class="text-muted">${item.barcode}</small></td>
+                <td>Rp ${(item.price || 0).toLocaleString('id-ID')}</td>
                 <td>
-                    <strong>${namaProduk}</strong><br>
-                    <span class="text-muted">${rincian.totalQty} Pcs @Rp ${rincian.price.toLocaleString('id-ID')}</span>
+                    <div class="input-group input-group-sm">
+                        <button class="btn btn-outline-secondary" onclick="ubahQtyKart(${index}, -1)">-</button>
+                        <input type="text" class="form-control text-center" value="${item.qty}" readonly>
+                        <button class="btn btn-outline-secondary" onclick="ubahQtyKart(${index}, 1)">+</button>
+                    </div>
                 </td>
-                <td class="text-end fw-bold text-primary">Rp ${rincian.omzet.toLocaleString('id-ID')}</td>
-                <td class="text-end fw-bold text-success">Rp ${rincian.profit.toLocaleString('id-ID')}</td>
+                <td>Rp ${subtotal.toLocaleString('id-ID')}</td>
             </tr>
         `;
+    });
+    document.getElementById('grandTotal').innerText = total.toLocaleString('id-ID');
+}
+
+function ubahQtyKart(index, perubahan) {
+    if(!cart[index]) return;
+    let itemKartu = cart[index];
+    let itemGudang = inventory[itemKartu.barcode];
+    
+    if (perubahan > 0 && itemGudang && (parseInt(itemGudang.stock || 0) <= itemKartu.qty)) {
+        tampilkanNotifikasi(`⚠️ Stok Gudang untuk ${itemKartu.name} tidak mencukupi!`, 'bg-danger');
+        return;
+    }
+    
+    itemKartu.qty += perubahan;
+    if (itemKartu.qty <= 0) {
+        cart.splice(index, 1);
+    }
+    updateCart();
+}
+
+function checkout() {
+    if (cart.length === 0) {
+        tampilkanNotifikasi("🛒 Keranjang belanja Anda masih kosong!", "bg-warning text-dark");
+        return;
+    }
+    
+    cart.forEach(itemKartu => {
+        if (inventory[itemKartu.barcode]) {
+            inventory[itemKartu.barcode].stock = Math.max(0, parseInt(inventory[itemKartu.barcode].stock || 0) - itemKartu.qty);
+        }
+    });
+    
+    let transaksiBaru = {
+        id: 'TX-' + new Date().getTime(),
+        date: new Date().toISOString(),
+        items: [...cart]
+    };
+    
+    transactions.push(transaksiBaru);
+    localStorage.setItem('warung_inventory_v4', JSON.stringify(inventory));
+    localStorage.setItem('warung_transactions_v4', JSON.stringify(transactions));
+    
+    tampilkanNotifikasi("🎉 Transaksi Berhasil Beres & Stok Dipotong!", "bg-success");
+    cart = [];
+    updateCart();
+    updateTables();
+}
+
+function changeShopName() {
+    let namaBaru = document.getElementById('shopNameInput').value.trim();
+    if (namaBaru) {
+        currentShopName = "🏪 " + namaBaru;
+        localStorage.setItem('warung_name', currentShopName);
+        document.getElementById('shopNameDisplay').innerText = currentShopName;
+        tampilkanNotifikasi("✏️ Nama Aplikasi Toko Berhasil Diubah!", "bg-success");
+        document.getElementById('shopNameInput').value = "";
+    }
+}
+
+function gantiPeriodeLaporan(periode) {
+    periodeAktifLaporan = periode;
+    ['hari', 'minggu', 'bulan'].forEach(p => {
+        let el = document.getElementById(`tab-${p}`);
+        if(el) el.classList.remove('active');
+    });
+    let activeEl = document.getElementById(`tab-${periode}`);
+    if(activeEl) activeEl.classList.add('active');
+    updateTables();
+}
+
+function hapusLaporanDenganPassword() {
+    let konfirmasi = prompt("Masukkan password 'admin123' untuk menghapus seluruh database:");
+    if (konfirmasi === "admin123") {
+        localStorage.clear();
+        inventory = {};
+        transactions = [];
+        currentShopName = "🏪 Sistem Kasir Warung Sembako";
+        cart = [];
+        document.getElementById('shopNameDisplay').innerText = currentShopName;
+        updateTables();
+        updateCart();
+        tampilkanNotifikasi("🗑️ Semua data berhasil di-reset ke awal!", "bg-danger");
+    } else if (konfirmasi !== null) {
+        tampilkanNotifikasi("❌ Password Salah! Data gagal dihapus.", "bg-danger");
+    }
+}
+
+function updateTables() {
+    let shopDisplay = document.getElementById('shopNameDisplay');
+    if(shopDisplay) shopDisplay.innerText = currentShopName;
+
+    // 1. DAFTAR STOK GUDANG (Grouped by Name)
+    let inventoryTbody = document.querySelector('#inventoryTable tbody');
+    if(inventoryTbody) {
+        inventoryTbody.innerHTML = '';
+        let groupedGudang = {};
+
+        for (let barcode in inventory) {
+            let item = inventory[barcode];
+            if(!item || !item.name) continue; // Proteksi fail-safe jika data rusak
+            let namaNormal = item.name.trim();
+            
+            if (!groupedGudang[namaNormal]) {
+                groupedGudang[namaNormal] = {
+                    barcodes: [],
+                    totalStock: 0,
+                    price: parseInt(item.price || 0)
+                };
+            }
+            if (!groupedGudang[namaNormal].barcodes.includes(barcode)) {
+                groupedGudang[namaNormal].barcodes.push(barcode);
+            }
+            groupedGudang[namaNormal].totalStock += parseInt(item.stock || 0);
+            groupedGudang[namaNormal].price = parseInt(item.price || 0); 
+        }
+
+        for (let namaProduk in groupedGudang) {
+            let data = groupedGudang[namaProduk];
+            let badgeClass = data.totalStock <= 5 ? 'bg-danger' : 'bg-secondary';
+            inventoryTbody.innerHTML += `
+                <tr>
+                    <td><small class="text-muted text-break">${data.barcodes.join(', ')}</small></td>
+                    <td class="fw-bold">${namaProduk}</td>
+                    <td><span class="badge ${badgeClass}">${data.totalStock} Pcs</span></td>
+                    <td>Rp ${data.price.toLocaleString('id-ID')}</td>
+                </tr>
+            `;
+        }
+    }
+
+    // 2. RINCIAN ITEM TERJUAL PERIODE INI (Grouped by Name)
+    let batasWaktu = new Date();
+    batasWaktu.setHours(0, 0, 0, 0);
+
+    if (periodeAktifLaporan === 'minggu') {
+        let hari = batasWaktu.getDay();
+        let selisih = batasWaktu.getDate() - hari + (hari === 0 ? -6 : 1);
+        batasWaktu.setDate(selisih);
+    } else if (periodeAktifLaporan === 'bulan') {
+        batasWaktu.setDate(1);
+    }
+
+    if(!Array.isArray(transactions)) transactions = [];
+    let transaksiTersaring = transactions.filter(tx => tx && tx.date && new Date(tx.date) >= batasWaktu);
+
+    let totalOmzet = 0;
+    let totalProfit = 0;
+    let groupedLaporan = {};
+
+    transaksiTersaring.forEach(tx => {
+        if(tx && Array.isArray(tx.items)) {
+            tx.items.forEach(item => {
+                if(!item || !item.name) return;
+                let qty = parseInt(item.qty || 0);
+                let price = parseInt(item.price || 0);
+                let cost = parseInt(item.cost || 0);
+
+                let subtotal = price * qty;
+                let totalModal = cost * qty;
+                let untungBersih = subtotal - totalModal;
+
+                totalOmzet += subtotal;
+                totalProfit += untungBersih;
+
+                let namaNormal = item.name.trim();
+                if (!groupedLaporan[namaNormal]) {
+                    groupedLaporan[namaNormal] = {
+                        totalQty: 0,
+                        omzet: 0,
+                        profit: 0,
+                        price: price
+                    };
+                }
+                groupedLaporan[namaNormal].totalQty += qty;
+                groupedLaporan[namaNormal].omzet += subtotal;
+                groupedLaporan[namaNormal].profit += untungBersih;
+            });
+        }
+    });
+
+    let displayOmzetEl = document.getElementById('displayOmzet');
+    let displayProfitEl = document.getElementById('displayProfit');
+    if(displayOmzetEl) displayOmzetEl.innerText = 'Rp ' + totalOmzet.toLocaleString('id-ID');
+    if(displayProfitEl) displayProfitEl.innerText = 'Rp ' + totalProfit.toLocaleString('id-ID');
+
+    let reportTbody = document.querySelector('#reportItemsTable tbody');
+    if(reportTbody) {
+        reportTbody.innerHTML = '';
+        for (let namaProduk in groupedLaporan) {
+            let rincian = groupedLaporan[namaProduk];
+            reportTbody.innerHTML += `
+                <tr>
+                    <td>
+                        <strong>${namaProduk}</strong><br>
+                        <span class="text-muted">${rincian.totalQty} Pcs @Rp ${rincian.price.toLocaleString('id-ID')}</span>
+                    </td>
+                    <td class="text-end fw-bold text-primary">Rp ${rincian.omzet.toLocaleString('id-ID')}</td>
+                    <td class="text-end fw-bold text-success">Rp ${rincian.profit.toLocaleString('id-ID')}</td>
+                </tr>
+            `;
+        }
     }
 }
 
@@ -456,13 +658,3 @@ window.onload = function() {
 </script>
 </body>
 </html>
-    document.getElementById('prodBarcode').focus();
-}
-
-function updateCart() {
-    let tbody = document.querySelector('#cartTable tbody');
-    tbody.innerHTML = '';
-    let total = 0;
-    cart.forEach((item, index) => {
-        let subtotal = item.price * item.qty;
- 
