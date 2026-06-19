@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Smart POS Warung Sembako v4</title>
+    <title>Smart v4.3 - Owner Secure</title>
     
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -81,7 +81,7 @@
 <div class="container my-5">
     <div class="text-center mb-5">
         <h1 class="fw-800 text-dark display-5" id="shopNameDisplay" style="font-weight: 800; letter-spacing: -1px;">
-            🏪 Sistem Kasir Warung Sembako
+            🏪 Sistem Kasir
         </h1>
         <p class="text-muted">Manajemen Transaksi Tingkat Lanjut & Pemantauan Finansial Detail</p>
     </div>
@@ -150,14 +150,14 @@
 
             <div class="card custom-card border-start border-4 border-dark">
                 <div class="card-header-custom bg-dark text-white">
-                    <i class="bi bi-box-fill me-2"></i>Form Input Stok (Nama Produk Tidak Terhapus Otomatis)
+                    <i class="bi bi-box-fill me-2"></i>Form Input Stok
                 </div>
                 <div class="card-body p-4">
                     <form id="productForm" onsubmit="saveProduct(event)">
                         <div class="row g-3">
                             <div class="col-md-6">
-                                <label class="form-label small fw-bold text-muted">Kode Barcode Ter-scan</label>
-                                <input type="text" id="prodBarcode" class="form-control" placeholder="Scan barcode di sini" required>
+                                <label class="form-label small fw-bold text-muted">Kode Barcode (Kosongkan jika tidak ada)</label>
+                                <input type="text" id="prodBarcode" class="form-control" placeholder="Scan atau biarkan kosong">
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label small fw-bold text-muted">Nama Produk Sembako</label>
@@ -172,12 +172,12 @@
                                 <input type="number" id="prodPrice" class="form-control" placeholder="Rp" required>
                             </div>
                             <div class="col-md-4">
-                                <label class="form-label small fw-bold text-muted">Jumlah Stok Barcode Ini</label>
+                                <label class="form-label small fw-bold text-muted">Jumlah Stok Awal</label>
                                 <input type="number" id="prodStock" class="form-control" placeholder="Pcs" required>
                             </div>
                         </div>
                         <button type="submit" class="btn btn-outline-dark btn-custom w-100 mt-4 fw-bold">
-                            <i class="bi bi-plus-square-fill me-2"></i>Simpan & Kunci Nama untuk Barcode Berikutnya
+                            <i class="bi bi-plus-square-fill me-2"></i>Simpan Produk Berhasil
                         </button>
                     </form>
                 </div>
@@ -229,7 +229,7 @@
                             <table class="table table-sm table-hover align-middle mb-0" id="reportItemsTable" style="font-size: 12px;">
                                 <thead class="table-light">
                                     <tr>
-                                        <th>Produk Terjual (Nama Sama Digabung)</th>
+                                        <th>Produk Terjual (+ Barcode)</th>
                                         <th class="text-end">Omzet</th>
                                         <th class="text-end">Untung</th>
                                     </tr>
@@ -335,9 +335,7 @@ function toggleKamera() {
     }
 }
 
-function onScanError(err) {
-    // Mematikan log warning agar tidak menumpuk di console browser
-}
+function onScanError(err) {}
 
 function onScanSuccess(decodedText, decodedResult) {
     let currentTime = new Date().getTime();
@@ -412,15 +410,23 @@ function saveProduct(e) {
     let price = parseInt(document.getElementById('prodPrice').value) || 0;
     let stock = parseInt(document.getElementById('prodStock').value) || 0;
     
-    if(!barcode || !name) return;
+    if(!name) return;
+
+    if (!barcode) {
+        barcode = 'GEN-' + Math.floor(100000 + Math.random() * 900000);
+        tampilkanNotifikasi(`✨ Dibuat Otomatis Barcode: ${barcode}`, 'bg-info text-dark');
+    }
 
     inventory[barcode] = { name, cost, price, stock };
     localStorage.setItem('warung_inventory_v4', JSON.stringify(inventory));
     
     updateTables();
-    tampilkanNotifikasi(`💾 Barcode [${barcode}] (${name}) Berhasil Disimpan!`, 'bg-primary');
+    tampilkanNotifikasi(`💾 Produk [${name}] Berhasil Disimpan!`, 'bg-primary');
     
     document.getElementById('prodBarcode').value = "";
+    document.getElementById('prodName').value = "";
+    document.getElementById('prodCost').value = "";
+    document.getElementById('prodPrice').value = "";
     document.getElementById('prodStock').value = "";
     document.getElementById('prodBarcode').focus();
 }
@@ -477,6 +483,10 @@ function checkout() {
     cart.forEach(itemKartu => {
         if (inventory[itemKartu.barcode]) {
             inventory[itemKartu.barcode].stock = Math.max(0, parseInt(inventory[itemKartu.barcode].stock || 0) - itemKartu.qty);
+            
+            if (inventory[itemKartu.barcode].stock <= 0) {
+                delete inventory[itemKartu.barcode];
+            }
         }
     });
     
@@ -490,7 +500,7 @@ function checkout() {
     localStorage.setItem('warung_inventory_v4', JSON.stringify(inventory));
     localStorage.setItem('warung_transactions_v4', JSON.stringify(transactions));
     
-    tampilkanNotifikasi("🎉 Transaksi Berhasil Beres & Stok Dipotong!", "bg-success");
+    tampilkanNotifikasi("🎉 Transaksi Berhasil Beres & Stok Gudang Diperbarui!", "bg-success");
     cart = [];
     updateCart();
     updateTables();
@@ -518,9 +528,10 @@ function gantiPeriodeLaporan(periode) {
     updateTables();
 }
 
+// SECURITY FIX: Password diganti menjadi 'rahasiatoko' dan teks bantuan di dalam prompt dihapus
 function hapusLaporanDenganPassword() {
-    let konfirmasi = prompt("Masukkan password 'admin123' untuk menghapus seluruh database:");
-    if (konfirmasi === "admin123") {
+    let konfirmasi = prompt("Masukkan Password Otoritas Pemilik Toko:");
+    if (konfirmasi === "rahasiatoko") {
         localStorage.clear();
         inventory = {};
         transactions = [];
@@ -529,9 +540,9 @@ function hapusLaporanDenganPassword() {
         document.getElementById('shopNameDisplay').innerText = currentShopName;
         updateTables();
         updateCart();
-        tampilkanNotifikasi("🗑️ Semua data berhasil di-reset ke awal!", "bg-danger");
+        tampilkanNotifikasi("🗑️ Seluruh database berhasil di-reset bersih!", "bg-danger");
     } else if (konfirmasi !== null) {
-        tampilkanNotifikasi("❌ Password Salah! Data gagal dihapus.", "bg-danger");
+        tampilkanNotifikasi("❌ Password Salah! Akses ditolak.", "bg-danger");
     }
 }
 
@@ -539,7 +550,7 @@ function updateTables() {
     let shopDisplay = document.getElementById('shopNameDisplay');
     if(shopDisplay) shopDisplay.innerText = currentShopName;
 
-    // 1. DAFTAR STOK GUDANG (Grouped by Name)
+    // 1. DAFTAR STOK GUDANG
     let inventoryTbody = document.querySelector('#inventoryTable tbody');
     if(inventoryTbody) {
         inventoryTbody.innerHTML = '';
@@ -547,7 +558,7 @@ function updateTables() {
 
         for (let barcode in inventory) {
             let item = inventory[barcode];
-            if(!item || !item.name) continue; // Proteksi fail-safe jika data rusak
+            if(!item || !item.name) continue; 
             let namaNormal = item.name.trim();
             
             if (!groupedGudang[namaNormal]) {
@@ -561,7 +572,6 @@ function updateTables() {
                 groupedGudang[namaNormal].barcodes.push(barcode);
             }
             groupedGudang[namaNormal].totalStock += parseInt(item.stock || 0);
-            groupedGudang[namaNormal].price = parseInt(item.price || 0); 
         }
 
         for (let namaProduk in groupedGudang) {
@@ -578,7 +588,7 @@ function updateTables() {
         }
     }
 
-    // 2. RINCIAN ITEM TERJUAL PERIODE INI (Grouped by Name)
+    // 2. RINCIAN ITEM TERJUAL PERIODE INI
     let batasWaktu = new Date();
     batasWaktu.setHours(0, 0, 0, 0);
 
@@ -615,6 +625,7 @@ function updateTables() {
                 let namaNormal = item.name.trim();
                 if (!groupedLaporan[namaNormal]) {
                     groupedLaporan[namaNormal] = {
+                        barcodes: [], 
                         totalQty: 0,
                         omzet: 0,
                         profit: 0,
@@ -624,6 +635,10 @@ function updateTables() {
                 groupedLaporan[namaNormal].totalQty += qty;
                 groupedLaporan[namaNormal].omzet += subtotal;
                 groupedLaporan[namaNormal].profit += untungBersih;
+                
+                if(item.barcode && !groupedLaporan[namaNormal].barcodes.includes(item.barcode)){
+                    groupedLaporan[namaNormal].barcodes.push(item.barcode);
+                }
             });
         }
     });
@@ -638,10 +653,11 @@ function updateTables() {
         reportTbody.innerHTML = '';
         for (let namaProduk in groupedLaporan) {
             let rincian = groupedLaporan[namaProduk];
+            let barcodeDisplay = rincian.barcodes.length > 0 ? ` <span class="text-secondary small fw-normal">[${rincian.barcodes.join(', ')}]</span>` : '';
             reportTbody.innerHTML += `
                 <tr>
                     <td>
-                        <strong>${namaProduk}</strong><br>
+                        <strong>${namaProduk}</strong>${barcodeDisplay}<br>
                         <span class="text-muted">${rincian.totalQty} Pcs @Rp ${rincian.price.toLocaleString('id-ID')}</span>
                     </td>
                     <td class="text-end fw-bold text-primary">Rp ${rincian.omzet.toLocaleString('id-ID')}</td>
